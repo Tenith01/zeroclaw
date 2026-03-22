@@ -472,6 +472,7 @@ pub(crate) async fn deliver_announcement(
                     mx.access_token.clone(),
                     room_id,
                     mx.allowed_users.clone(),
+                    mx.room_allowlist.clone(),
                     mx.user_id.clone(),
                     mx.device_id.clone(),
                     config.config_path.parent().map(|path| path.to_path_buf()),

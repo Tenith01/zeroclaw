@@ -32,6 +32,7 @@ pub struct MatrixChannel {
     access_token: String,
     room_id: String,
     allowed_users: Vec<String>,
+    room_allowlist: Vec<String>,
     session_owner_hint: Option<String>,
     session_device_id_hint: Option<String>,
     zeroclaw_dir: Option<PathBuf>,
@@ -120,8 +121,9 @@ impl MatrixChannel {
         access_token: String,
         room_id: String,
         allowed_users: Vec<String>,
+        room_allowlist: Vec<String>,
     ) -> Self {
-        Self::new_with_session_hint(homeserver, access_token, room_id, allowed_users, None, None)
+        Self::new_with_session_hint(homeserver, access_token, room_id, allowed_users, room_allowlist, None, None)
     }
 
     pub fn new_with_session_hint(
@@ -129,6 +131,7 @@ impl MatrixChannel {
         access_token: String,
         room_id: String,
         allowed_users: Vec<String>,
+        room_allowlist: Vec<String>,
         owner_hint: Option<String>,
         device_id_hint: Option<String>,
     ) -> Self {
@@ -137,6 +140,7 @@ impl MatrixChannel {
             access_token,
             room_id,
             allowed_users,
+            room_allowlist,
             owner_hint,
             device_id_hint,
             None,
@@ -148,6 +152,7 @@ impl MatrixChannel {
         access_token: String,
         room_id: String,
         allowed_users: Vec<String>,
+        room_allowlist: Vec<String>,
         owner_hint: Option<String>,
         device_id_hint: Option<String>,
         zeroclaw_dir: Option<PathBuf>,
@@ -160,12 +165,18 @@ impl MatrixChannel {
             .map(|user| user.trim().to_string())
             .filter(|user| !user.is_empty())
             .collect();
+        let room_allowlist = room_allowlist
+            .into_iter()
+            .map(|r| r.trim().to_string())
+            .filter(|r| !r.is_empty())
+            .collect();
 
         Self {
             homeserver,
             access_token,
             room_id,
             allowed_users,
+            room_allowlist,
             session_owner_hint: Self::normalize_optional_field(owner_hint),
             session_device_id_hint: Self::normalize_optional_field(device_id_hint),
             zeroclaw_dir,
@@ -196,6 +207,18 @@ impl MatrixChannel {
         }
 
         encoded
+    }
+
+    fn is_room_allowed(allowlist: &[String], room_id: &str) -> bool {
+        if allowlist.is_empty() {
+            return true;
+        }
+        for allowed in allowlist {
+            if allowed == "*" || allowed.eq_ignore_ascii_case(room_id) {
+                return true;
+            }
+        }
+        false
     }
 
     fn auth_header_value(&self) -> String {
@@ -688,6 +711,18 @@ impl Channel for MatrixChannel {
             self.room_id
         );
 
+        // Resolve room aliases in the allowlist
+        let mut resolved_allowlist = Vec::new();
+        for allowed in &self.room_allowlist {
+            if allowed.starts_with('#') {
+                if let Ok(resp) = self.resolve_room_alias_api(allowed).await {
+                    resolved_allowlist.push(resp.room_id);
+                    continue;
+                }
+            }
+            resolved_allowlist.push(allowed.clone());
+        }
+
         let recent_event_cache = Arc::new(Mutex::new((
             std::collections::VecDeque::new(),
             std::collections::HashSet::new(),
@@ -697,6 +732,7 @@ impl Channel for MatrixChannel {
         let target_room_for_handler = target_room.clone();
         let my_user_id_for_handler = my_user_id.clone();
         let allowed_users_for_handler = self.allowed_users.clone();
+        let room_allowlist_for_handler = resolved_allowlist;
         let dedupe_for_handler = Arc::clone(&recent_event_cache);
         let homeserver_for_handler = self.homeserver.clone();
         let access_token_for_handler = self.access_token.clone();
@@ -707,15 +743,14 @@ impl Channel for MatrixChannel {
             let _target_room = target_room_for_handler.clone();
             let my_user_id = my_user_id_for_handler.clone();
             let allowed_users = allowed_users_for_handler.clone();
+            let room_allowlist = room_allowlist_for_handler.clone();
             let dedupe = Arc::clone(&dedupe_for_handler);
             let homeserver = homeserver_for_handler.clone();
             let access_token = access_token_for_handler.clone();
             let voice_mode = Arc::clone(&voice_mode_for_handler);
 
             async move {
-                if false
-                /* multi-room: room_id filter disabled */
-                {
+                if !MatrixChannel::is_room_allowed(&room_allowlist, room.room_id().as_str()) {
                     return;
                 }
 
@@ -1125,6 +1160,7 @@ mod tests {
             "syt_test_token".to_string(),
             "!room:matrix.org".to_string(),
             vec!["@user:matrix.org".to_string()],
+            vec![],
         )
     }
 
@@ -1144,6 +1180,7 @@ mod tests {
             "tok".to_string(),
             "!r:m".to_string(),
             vec![],
+            vec![],
         );
         assert_eq!(ch.homeserver, "https://matrix.org");
     }
@@ -1154,6 +1191,7 @@ mod tests {
             "https://matrix.org".to_string(),
             "tok".to_string(),
             "!r:m".to_string(),
+            vec![],
             vec![],
         );
         assert_eq!(ch.homeserver, "https://matrix.org");
@@ -1166,6 +1204,7 @@ mod tests {
             "tok".to_string(),
             "!r:m".to_string(),
             vec![],
+            vec![],
         );
         assert_eq!(ch.homeserver, "https://matrix.org");
     }
@@ -1177,6 +1216,7 @@ mod tests {
             "  syt_test_token  ".to_string(),
             "!r:m".to_string(),
             vec![],
+            vec![],
         );
         assert_eq!(ch.access_token, "syt_test_token");
     }
@@ -1187,6 +1227,7 @@ mod tests {
             "https://matrix.org".to_string(),
             "tok".to_string(),
             "!r:m".to_string(),
+            vec![],
             vec![],
             Some("  @bot:matrix.org ".to_string()),
             Some("  DEVICE123  ".to_string()),
@@ -1203,6 +1244,7 @@ mod tests {
             "tok".to_string(),
             "!r:m".to_string(),
             vec![],
+            vec![],
             Some("   ".to_string()),
             Some(String::new()),
         );
@@ -1217,6 +1259,7 @@ mod tests {
             "https://matrix.org".to_string(),
             "tok".to_string(),
             "!r:m".to_string(),
+            vec![],
             vec![],
             None,
             None,
@@ -1235,6 +1278,7 @@ mod tests {
             "https://matrix.org".to_string(),
             "tok".to_string(),
             "!r:m".to_string(),
+            vec![],
             vec![],
             None,
             None,
@@ -1333,6 +1377,7 @@ mod tests {
                 "   ".to_string(),
                 "@other:matrix.org".to_string(),
             ],
+            vec![],
         );
 
         assert_eq!(ch.room_id, "!room:matrix.org");
@@ -1348,6 +1393,7 @@ mod tests {
             "tok".to_string(),
             "!r:m".to_string(),
             vec!["*".to_string()],
+            vec![],
         );
         assert!(ch.is_user_allowed("@anyone:matrix.org"));
         assert!(ch.is_user_allowed("@hacker:evil.org"));
@@ -1373,6 +1419,7 @@ mod tests {
             "tok".to_string(),
             "!r:m".to_string(),
             vec!["@User:Matrix.org".to_string()],
+            vec![],
         );
         assert!(ch.is_user_allowed("@user:matrix.org"));
         assert!(ch.is_user_allowed("@USER:MATRIX.ORG"));
@@ -1384,6 +1431,7 @@ mod tests {
             "https://m.org".to_string(),
             "tok".to_string(),
             "!r:m".to_string(),
+            vec![],
             vec![],
         );
         assert!(!ch.is_user_allowed("@anyone:matrix.org"));
@@ -1508,6 +1556,7 @@ mod tests {
             "tok".to_string(),
             "room_without_prefix".to_string(),
             vec![],
+            vec![],
         );
 
         let err = ch.resolve_room_id().await.unwrap_err();
@@ -1523,6 +1572,7 @@ mod tests {
             "tok".to_string(),
             "!canonical:matrix.org".to_string(),
             vec![],
+            vec![],
         );
 
         let room_id = ch.target_room_id().await.unwrap();
@@ -1536,6 +1586,7 @@ mod tests {
             "tok".to_string(),
             "#ops:matrix.org".to_string(),
             vec![],
+            vec![],
         );
 
         *ch.resolved_room_id_cache.write().await = Some("!cached:matrix.org".to_string());
@@ -1548,5 +1599,30 @@ mod tests {
         let json = r#"{"next_batch":"s0"}"#;
         let resp: SyncResponse = serde_json::from_str(json).unwrap();
         assert!(resp.rooms.join.is_empty());
+    }
+
+    #[test]
+    fn is_room_allowed_empty_allows_all() {
+        assert!(MatrixChannel::is_room_allowed(&[], "!room:matrix.org"));
+    }
+
+    #[test]
+    fn is_room_allowed_wildcard_allows_all() {
+        assert!(MatrixChannel::is_room_allowed(&["*".to_string()], "!room:matrix.org"));
+    }
+
+    #[test]
+    fn is_room_allowed_exact_match() {
+        assert!(MatrixChannel::is_room_allowed(&["!ops:matrix.org".to_string()], "!ops:matrix.org"));
+    }
+
+    #[test]
+    fn is_room_allowed_case_insensitive() {
+        assert!(MatrixChannel::is_room_allowed(&["!Ops:Matrix.Org".to_string()], "!ops:matrix.org"));
+    }
+
+    #[test]
+    fn is_room_allowed_denies_unknown() {
+        assert!(!MatrixChannel::is_room_allowed(&["!ops:matrix.org".to_string()], "!random:matrix.org"));
     }
 }

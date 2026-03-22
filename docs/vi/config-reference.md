@@ -442,6 +442,7 @@ Lưu ý:
 - Nếu dùng cloud API (OpenAI, Anthropic, v.v.), có thể giảm xuống `60` hoặc thấp hơn.
 - Giá trị dưới `30` bị giới hạn thành `30` để tránh timeout liên tục.
 - Khi timeout xảy ra, người dùng nhận: `⚠️ Request timed out while waiting for the model. Please try again.`
+- Bảng cấu hình kênh Matrix hỗ trợ `room_allowlist` để giới hạn các phòng mà bot nhận tin nhắn. `[]` hoặc bỏ qua = tất cả các phòng.
 - Hành vi ngắt chỉ Telegram được điều khiển bằng `channels_config.telegram.interrupt_on_new_message` (mặc định `false`).
   Khi bật, tin nhắn mới từ cùng người gửi trong cùng chat sẽ hủy yêu cầu đang xử lý và giữ ngữ cảnh người dùng bị ngắt.
 - Khi `zeroclaw channel start` đang chạy, thay đổi `default_provider`, `default_model`, `default_temperature`, `api_key`, `api_url` và `reliability.*` được áp dụng nóng từ `config.toml` ở tin nhắn tiếp theo.

@@ -10,3 +10,14 @@ default_temperature = 0.7
 port = 42617
 host = "[::]"
 allow_public_bind = true
+
+[channels_config.matrix]
+homeserver     = "https://matrix.example.com"
+access_token   = "syt_your_token"
+room_id        = "!yourroom:matrix.example.com"
+allowed_users  = ["@alice:matrix.example.com"]
+
+# room_allowlist — optional list of room IDs or aliases the bot will accept
+# messages from.  [] or omit = accept all rooms (default).
+# Example: room_allowlist = ["!abc:matrix.org", "#ops:matrix.org"]
+room_allowlist = []

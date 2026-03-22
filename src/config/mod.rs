@@ -110,4 +110,29 @@ mod tests {
         assert_eq!(feishu.app_id, "app-id");
         assert_eq!(nextcloud_talk.base_url, "https://cloud.example.com");
     }
+
+    #[test]
+    fn matrix_config_room_allowlist_defaults_to_empty() {
+        let toml_str = r#"
+            homeserver = "https://matrix.org"
+            access_token = "tok"
+            room_id = "!r:m"
+            allowed_users = []
+        "#;
+        let mx: super::schema::MatrixConfig = toml::from_str(toml_str).unwrap();
+        assert!(mx.room_allowlist.is_empty());
+    }
+
+    #[test]
+    fn matrix_config_room_allowlist_parsed() {
+        let toml_str = r#"
+            homeserver = "https://matrix.org"
+            access_token = "tok"
+            room_id = "!r:m"
+            allowed_users = []
+            room_allowlist = ["!r:m.org"]
+        "#;
+        let mx: super::schema::MatrixConfig = toml::from_str(toml_str).unwrap();
+        assert_eq!(mx.room_allowlist, vec!["!r:m.org".to_string()]);
+    }
 }

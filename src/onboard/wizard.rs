@@ -4186,6 +4186,17 @@ fn setup_channels() -> Result<ChannelsConfig> {
                     users_str.split(',').map(|s| s.trim().to_string()).collect()
                 };
 
+                let rooms_str: String = Input::new()
+                    .with_prompt("  Allowed incoming rooms (comma-separated !id or #alias, empty for all)")
+                    .allow_empty(true)
+                    .interact_text()?;
+
+                let room_allowlist = if rooms_str.trim().is_empty() {
+                    vec![]
+                } else {
+                    rooms_str.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()
+                };
+
                 config.matrix = Some(MatrixConfig {
                     homeserver: homeserver.trim_end_matches('/').to_string(),
                     access_token,
@@ -4193,6 +4204,7 @@ fn setup_channels() -> Result<ChannelsConfig> {
                     device_id: detected_device_id,
                     room_id,
                     allowed_users,
+                    room_allowlist,
                     interrupt_on_new_message: false,
                 });
             }
